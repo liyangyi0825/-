@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>毕业论文智能总结</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --primary:#1a3a5c;--primary-light:#2a5a8c;--accent:#c9a45c;
+    --bg:#f5f3ef;--card:#ffffff;--text:#2c2c2c;--text-muted:#6b7280;
+    --border:#e2ddd5;--success:#2d6a4f;--error:#9b2226;--radius:10px;
+  }
+  body{font-family:"Noto Serif SC","Source Han Serif CN","SimSun",Georgia,serif;background:var(--bg);color:var(--text);line-height:1.8;min-height:100vh}
+  .container{max-width:820px;margin:0 auto;padding:40px 20px 60px}
+
+  header{text-align:center;margin-bottom:48px}
+  header h1{font-size:2rem;font-weight:700;color:var(--primary);letter-spacing:2px;margin-bottom:8px}
+  header p{color:var(--text-muted);font-size:.95rem}
+
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:28px 32px;margin-bottom:24px;box-shadow:0 1px 4px rgba(0,0,0,.04)}
+
+  .upload-zone{border:2px dashed var(--border);border-radius:var(--radius);padding:48px 24px;text-align:center;cursor:pointer;transition:all .25s}
+  .upload-zone:hover,.upload-zone.dragover{border-color:var(--primary-light);background:rgba(26,58,92,.03)}
+  .upload-zone input[type=file]{display:none}
+  .upload-icon{font-size:2.4rem;margin-bottom:8px;color:var(--primary-light)}
+  .upload-zone .hint{color:var(--text-muted);font-size:.9rem}
+  .upload-zone .filename{margin-top:12px;font-weight:600;color:var(--primary);font-size:.95rem}
+  .progress-bar{margin-top:12px;height:4px;background:var(--border);border-radius:2px;overflow:hidden;display:none}
+  .progress-bar .fill{height:100%;width:0;background:var(--primary-light);transition:width .3s}
+
+  .btn{display:inline-flex;align-items:center;gap:8px;padding:12px 32px;border:none;border-radius:6px;font-size:.95rem;font-family:inherit;font-weight:600;cursor:pointer;transition:all .2s}
+  .btn-primary{background:var(--primary);color:#fff}
+  .btn-primary:hover{background:var(--primary-light)}
+  .btn-primary:disabled{background:#a0aec0;cursor:not-allowed}
+  .btn-outline{background:transparent;border:1px solid var(--border);color:var(--text)}
+  .btn-outline:hover{border-color:var(--primary-light);color:var(--primary)}
+  .action-row{display:flex;gap:12px;justify-content:center;margin-top:20px}
+
+  .result-section{display:none}
+  .result-section.visible{display:block}
+  .result-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+  .result-header h2{font-size:1.3rem;color:var(--primary)}
+  .result-block{margin-bottom:20px}
+  .result-block h3{font-size:1rem;color:var(--primary-light);margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid var(--border)}
+  .result-block p{font-size:.95rem;white-space:pre-wrap}
+
+  .toast{position:fixed;bottom:32px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--success);color:#fff;padding:10px 28px;border-radius:6px;font-size:.9rem;opacity:0;transition:all .3s;pointer-events:none;z-index:999}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  .loading-overlay{display:none;position:fixed;inset:0;background:rgba(255,255,255,.7);z-index:99;justify-content:center;align-items:center;flex-direction:column;gap:16px}
+  .loading-overlay.visible{display:flex}
+  .spinner{width:40px;height:40px;border:3px solid var(--border);border-top-color:var(--primary);border-radius:50%;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .loading-text{color:var(--primary);font-weight:600;font-size:.95rem}
+
+  .error-msg{color:var(--error);font-size:.9rem;margin-top:8px;display:none}
+  .error-msg.visible{display:block}
+
+  @media(max-width:600px){
+    .container{padding:20px 12px 40px}
+    .card{padding:20px 16px}
+    header h1{font-size:1.5rem}
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>毕业论文智能总结</h1>
+    <p>上传 PDF 论文，AI 为您生成结构化摘要</p>
+  </header>
+
+  <div class="card">
+    <div class="upload-zone" id="uploadZone">
+      <input type="file" id="fileInput" accept=".pdf">
+      <div class="upload-icon">&#128196;</div>
+      <div class="hint">拖拽 PDF 文件到此处，或点击选择文件</div>
+      <div class="filename" id="fileName" style="display:none"></div>
+      <div class="progress-bar" id="progressBar"><div class="fill" id="progressFill"></div></div>
+    </div>
+    <div class="error-msg" id="uploadError"></div>
+    <div class="action-row">
+      <button class="btn btn-primary" id="analyzeBtn" disabled>开始分析</button>
+    </div>
+  </div>
+
+  <div class="card result-section" id="resultSection">
+    <div class="result-header">
+      <h2>分析结果</h2>
+      <button class="btn btn-outline" id="copyBtn" style="padding:8px 20px;font-size:.85rem">一键复制</button>
+    </div>
+    <div id="resultContent"></div>
+  </div>
+</div>
+
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-text" id="loadingText">正在读取 PDF...</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const $ = id => document.getElementById(id);
+
+let extractedText = '';
+let pdfLoaded = false;
+
+const uploadZone = $('uploadZone');
+const fileInput = $('fileInput');
+
+uploadZone.addEventListener('click', () => fileInput.click());
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+fileInput.addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+async function handleFile(file) {
+  const errEl = $('uploadError');
+  errEl.classList.remove('visible');
+  if (!file.name.toLowerCase().endsWith('.pdf')) {
+    errEl.textContent = '请上传 PDF 格式的文件';
+    errEl.classList.add('visible');
+    return;
+  }
+  $('fileName').textContent = file.name;
+  $('fileName').style.display = 'block';
+  $('progressBar').style.display = 'block';
+  $('progressFill').style.width = '0%';
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    const total = pdf.numPages;
+    let text = '';
+    for (let i = 1; i <= total; i++) {
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      text += content.items.map(it => it.str).join(' ') + '\n';
+      $('progressFill').style.width = Math.round(i / total * 100) + '%';
+    }
+    extractedText = text.trim();
+    if (!extractedText) {
+      errEl.textContent = '未能从 PDF 中提取到文本内容，该文件可能是扫描件';
+      errEl.classList.add('visible');
+      pdfLoaded = false;
+    } else {
+      pdfLoaded = true;
+    }
+  } catch (err) {
+    errEl.textContent = 'PDF 读取失败：' + err.message;
+    errEl.classList.add('visible');
+    pdfLoaded = false;
+  }
+  updateBtn();
+}
+
+function updateBtn() {
+  $('analyzeBtn').disabled = !pdfLoaded;
+}
+
+$('analyzeBtn').addEventListener('click', startAnalysis);
+
+async function startAnalysis() {
+  if (!pdfLoaded) return;
+  showLoading(true, '正在分析论文内容，请稍候...');
+  $('resultSection').classList.remove('visible');
+
+  try {
+    const resp = await fetch('/api/summarize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: extractedText })
+    });
+
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || '请求失败');
+
+    if (!data.result) throw new Error('返回内容为空');
+    renderResult(data.result);
+    $('resultSection').classList.add('visible');
+    $('resultSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (err) {
+    alert('分析失败：' + err.message);
+  } finally {
+    showLoading(false);
+  }
+}
+
+function renderResult(markdown) {
+  const sections = markdown.split(/^## /m).filter(Boolean);
+  const container = $('resultContent');
+  container.innerHTML = '';
+  sections.forEach(sec => {
+    const lines = sec.split('\n');
+    const title = lines[0].trim();
+    const body = lines.slice(1).join('\n').trim();
+    const block = document.createElement('div');
+    block.className = 'result-block';
+    block.innerHTML = '<h3>' + escapeHtml(title) + '</h3><p>' + escapeHtml(body) + '</p>';
+    container.appendChild(block);
+  });
+  container.dataset.raw = markdown;
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+}
+
+$('copyBtn').addEventListener('click', () => {
+  const raw = $('resultContent').dataset.raw;
+  if (!raw) return;
+  navigator.clipboard.writeText(raw).then(() => showToast('已复制到剪贴板')).catch(() => {
+    const ta = document.createElement('textarea');
+    ta.value = raw; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); document.body.removeChild(ta);
+    showToast('已复制到剪贴板');
+  });
+});
+
+function showLoading(show, text) {
+  if (show) { $('loadingText').textContent = text || ''; $('loadingOverlay').classList.add('visible'); }
+  else { $('loadingOverlay').classList.remove('visible'); }
+}
+
+function showToast(msg) {
+  const t = $('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+</script>
+</body>
+</html>
